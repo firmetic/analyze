@@ -9,6 +9,6 @@ fn derives_the_id_from_the_index() {
     ];
 
     for (index, expected) in cases {
-        assert_eq!(Section::new(index).id(), expected);
+        assert_eq!(Section::new(index, String::new()).id(), expected);
     }
 }

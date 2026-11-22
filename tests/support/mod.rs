@@ -78,6 +78,61 @@ impl Elf32 {
         Self::build(u32::from(headers), Endian::Little, true, false)
     }
 
+    pub fn with_named_sections(names: &[&str]) -> Self {
+        Self::build_named(Endian::Little, names)
+    }
+
+    fn build_named(endian: Endian, names: &[&str]) -> Self {
+        let all_names: Vec<&str> = names
+            .iter()
+            .copied()
+            .chain(std::iter::once(".shstrtab"))
+            .collect();
+        let count = all_names.len() + 1;
+        assert!(
+            count < 0xff00,
+            "reserved counts need SHN_LORESERVE encoding"
+        );
+
+        let mut table = vec![0u8];
+        let mut name_offsets = Vec::with_capacity(all_names.len());
+        for name in &all_names {
+            name_offsets.push(u32::try_from(table.len()).expect("a name table fits u32"));
+            table.extend_from_slice(name.as_bytes());
+            table.push(0);
+        }
+
+        let table_offset = Self::HEADER_SIZE + count * Self::SECTION_SIZE;
+        let mut bytes = Self::header(
+            endian,
+            u16::try_from(count).expect("a literal count fits u16"),
+            Self::HEADER_SIZE as u32,
+            table_offset + table.len(),
+        );
+
+        bytes[Self::NAMES_INDEX].copy_from_slice(&endian.u16((count - 1) as u16));
+
+        for (index, name_offset) in name_offsets.iter().enumerate() {
+            let is_table = index == name_offsets.len() - 1;
+            let section_type = if is_table { 3 } else { 1 };
+            let offset = if is_table { table_offset as u32 } else { 0 };
+            let size = if is_table { table.len() as u32 } else { 0 };
+
+            Self::write_section(
+                &mut bytes,
+                endian,
+                index + 1,
+                *name_offset,
+                section_type,
+                offset,
+                size,
+            );
+        }
+
+        bytes[table_offset..].copy_from_slice(&table);
+        Self { bytes }
+    }
+
     /// Extended numbering: `e_shnum` is zero and section 0 holds the count.
     pub fn extended(headers: u32) -> Self {
         assert!(
@@ -105,16 +160,8 @@ impl Elf32 {
         self.bytes
     }
 
-    fn build(headers: u32, endian: Endian, names: bool, extended: bool) -> Self {
-        let count = if extended {
-            0
-        } else {
-            u16::try_from(headers).expect("a literal count fits u16")
-        };
-        let table_size = headers as usize * Self::SECTION_SIZE;
-        let names_offset = Self::HEADER_SIZE + table_size;
-        let extra = if names { Self::NAMES.len() } else { 0 };
-        let mut bytes = vec![0; names_offset + extra];
+    fn header(endian: Endian, count: u16, section_table: u32, total_len: usize) -> Vec<u8> {
+        let mut bytes = vec![0; total_len];
 
         bytes[Self::MAGIC].copy_from_slice(b"\x7fELF");
         bytes[Self::CLASS] = 1; // ELFCLASS32
@@ -128,27 +175,64 @@ impl Elf32 {
         bytes[Self::VERSION].copy_from_slice(&endian.u32(1));
         bytes[Self::HEADER_SIZE_FIELD].copy_from_slice(&endian.u16(Self::HEADER_SIZE as u16));
         bytes[Self::SECTION_ENTRY_SIZE].copy_from_slice(&endian.u16(Self::SECTION_SIZE as u16));
+        bytes[Self::SECTION_TABLE].copy_from_slice(&endian.u32(section_table));
+        bytes[Self::SECTION_COUNT].copy_from_slice(&endian.u16(count));
+
+        bytes
+    }
+
+    fn write_section(
+        bytes: &mut [u8],
+        endian: Endian,
+        index: usize,
+        name: u32,
+        section_type: u32,
+        offset: u32,
+        size: u32,
+    ) {
+        let section = Self::HEADER_SIZE + index * Self::SECTION_SIZE;
+
+        bytes[section..section + 4].copy_from_slice(&endian.u32(name));
+        bytes[section + 4..section + 8].copy_from_slice(&endian.u32(section_type));
+        bytes[section + 16..section + 20].copy_from_slice(&endian.u32(offset));
+        bytes[section + 20..section + 24].copy_from_slice(&endian.u32(size));
+    }
+
+    fn build(headers: u32, endian: Endian, names: bool, extended: bool) -> Self {
+        let count = if extended {
+            0
+        } else {
+            u16::try_from(headers).expect("a literal count fits u16")
+        };
+        let table_size = headers as usize * Self::SECTION_SIZE;
+        let names_offset = Self::HEADER_SIZE + table_size;
+        let extra = if names { Self::NAMES.len() } else { 0 };
+        let section_table = if headers == 0 {
+            0
+        } else {
+            Self::HEADER_SIZE as u32
+        };
+        let mut bytes = Self::header(endian, count, section_table, names_offset + extra);
 
         if headers == 0 {
             return Self { bytes };
         }
 
-        bytes[Self::SECTION_TABLE].copy_from_slice(&endian.u32(Self::HEADER_SIZE as u32));
-        bytes[Self::SECTION_COUNT].copy_from_slice(&endian.u16(count));
-
         if extended {
-            let section = Self::HEADER_SIZE;
-            bytes[section + 20..section + 24].copy_from_slice(&endian.u32(headers));
+            Self::write_section(&mut bytes, endian, 0, 0, 0, 0, headers);
         }
 
         if names {
             bytes[Self::NAMES_INDEX].copy_from_slice(&endian.u16(1));
-            let section = Self::HEADER_SIZE + Self::SECTION_SIZE;
-            bytes[section..section + 4].copy_from_slice(&endian.u32(1)); // sh_name
-            bytes[section + 4..section + 8].copy_from_slice(&endian.u32(3)); // SHT_STRTAB
-            bytes[section + 16..section + 20].copy_from_slice(&endian.u32(names_offset as u32));
-            bytes[section + 20..section + 24]
-                .copy_from_slice(&endian.u32(Self::NAMES.len() as u32));
+            Self::write_section(
+                &mut bytes,
+                endian,
+                1,
+                1,
+                3,
+                names_offset as u32,
+                Self::NAMES.len() as u32,
+            );
             bytes[names_offset..].copy_from_slice(Self::NAMES);
         }
 

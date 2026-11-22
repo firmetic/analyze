@@ -15,7 +15,11 @@ fn renders_the_section_ids() {
 }
 
 fn evidence(count: u32) -> Evidence {
-    Evidence::new((0..count).map(Section::new).collect())
+    Evidence::new(
+        (0..count)
+            .map(|index| Section::new(index, String::new()))
+            .collect(),
+    )
 }
 
 fn ids(document: &str) -> Vec<String> {

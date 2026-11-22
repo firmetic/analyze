@@ -18,11 +18,15 @@ impl<'a> Document<'a> {
 #[derive(Serialize)]
 struct SectionView<'a> {
     id: &'a str,
+    name: &'a str,
 }
 
 impl<'a> SectionView<'a> {
     fn new(section: &'a crate::section::Section) -> Self {
-        Self { id: section.id() }
+        Self {
+            id: section.id(),
+            name: section.name(),
+        }
     }
 }
 

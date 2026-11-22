@@ -27,6 +27,29 @@ fn lists_a_section_id_for_every_header() {
 }
 
 #[test]
+fn reads_section_names() {
+    let cases = [
+        ("minimum", vec![".text"], vec!["", ".text", ".shstrtab"]),
+        (
+            "typical",
+            vec![".text", ".data", ".symtab", ".strtab"],
+            vec!["", ".text", ".data", ".symtab", ".strtab", ".shstrtab"],
+        ),
+    ];
+
+    for (label, names, expected) in cases {
+        let evidence = load(&Elf32::with_named_sections(&names).into_bytes()).expect(label);
+        let actual: Vec<&str> = evidence
+            .sections()
+            .iter()
+            .map(|section| section.name())
+            .collect();
+
+        assert_eq!(actual, expected, "{label}");
+    }
+}
+
+#[test]
 fn rejects_unparseable_input() {
     let cases = [
         ("empty", Vec::new()),

@@ -6,7 +6,7 @@ use std::process::Command;
 const BINARY: &str = env!("CARGO_BIN_EXE_firmetic-analyze");
 
 #[test]
-fn lists_a_section_id_for_every_header_in_header_order() {
+fn records_the_evidence_map() {
     let dir = support::workspace("section-ids");
     let elf = support::linked_clean_elf(&dir);
     let output = Command::new(BINARY)
@@ -22,7 +22,36 @@ fn lists_a_section_id_for_every_header_in_header_order() {
     );
 
     let document = fs::read_to_string(dir.join("evidence.json")).expect("evidence.json");
-    assert_eq!(ids(&document), expected_ids());
+    let value: serde_json::Value =
+        serde_json::from_str(&document).expect("evidence.json is valid JSON");
+    let sections = value["sections"].as_array().expect("sections is a list");
+
+    let expected = [
+        ("section:0", ""),
+        ("section:1", ".text"),
+        ("section:2", ".data"),
+        ("section:3", ".symtab"),
+        ("section:4", ".strtab"),
+        ("section:5", ".shstrtab"),
+    ];
+
+    assert_eq!(
+        sections.len(),
+        expected.len(),
+        "every section header must have a record"
+    );
+    for (section, (id, name)) in sections.iter().zip(expected) {
+        assert_eq!(
+            section["id"].as_str(),
+            Some(id),
+            "section id must match its header index"
+        );
+        assert_eq!(
+            section["name"].as_str(),
+            Some(name),
+            "section name must match the ELF name table"
+        );
+    }
 }
 
 #[test]
@@ -63,26 +92,4 @@ fn reports_an_unreadable_elf() {
         !dir.join("evidence.json").exists(),
         "nothing should be written"
     );
-}
-
-fn expected_ids() -> Vec<String> {
-    // Null, .text, .data, .symtab, .strtab, .shstrtab.
-    (0..6).map(|index| format!("section:{index}")).collect()
-}
-
-fn ids(document: &str) -> Vec<String> {
-    let value: serde_json::Value =
-        serde_json::from_str(document).expect("evidence.json is valid JSON");
-
-    value["sections"]
-        .as_array()
-        .expect("sections is a list")
-        .iter()
-        .map(|section| {
-            section["id"]
-                .as_str()
-                .expect("every section has a string id")
-                .to_owned()
-        })
-        .collect()
 }
