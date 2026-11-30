@@ -36,9 +36,8 @@ pub fn load(bytes: &[u8]) -> Result<Evidence, Error> {
         .zip(0u32..)
         .map(|(section_header, section_index)| {
             let name_bytes = section_header.name(endian, name_table).unwrap_or_default();
-            let name = String::from_utf8_lossy(name_bytes).into_owned();
 
-            Section::new(section_index, name)
+            Section::new(section_index, section_header.sh_name(endian), name_bytes)
         })
         .collect();
 

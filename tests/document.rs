@@ -14,10 +14,37 @@ fn renders_the_section_ids() {
     }
 }
 
+#[test]
+fn renders_the_unavailable_reason_for_a_section_without_a_name() {
+    let document = render(&Evidence::new(vec![Section::new(3, 0, b"")]));
+    let value: serde_json::Value = serde_json::from_str(&document).expect("valid JSON");
+
+    assert_eq!(
+        value["sections"][0]["unavailable"]["name"]["reason"].as_str(),
+        Some("no_name")
+    );
+}
+
+#[test]
+fn omits_the_name_for_a_section_without_a_name() {
+    let document = render(&Evidence::new(vec![Section::new(3, 0, b"")]));
+    let value: serde_json::Value = serde_json::from_str(&document).expect("valid JSON");
+
+    assert!(value["sections"][0].get("name").is_none());
+}
+
+#[test]
+fn omits_unavailable_when_no_field_is_unavailable() {
+    let document = render(&Evidence::new(vec![Section::new(3, 1, b".text")]));
+    let value: serde_json::Value = serde_json::from_str(&document).expect("valid JSON");
+
+    assert!(value["sections"][0].get("unavailable").is_none());
+}
+
 fn evidence(count: u32) -> Evidence {
     Evidence::new(
         (0..count)
-            .map(|index| Section::new(index, String::new()))
+            .map(|index| Section::new(index, 0, b""))
             .collect(),
     )
 }

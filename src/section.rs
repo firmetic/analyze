@@ -1,10 +1,21 @@
+pub enum NameField {
+    Value(String),
+    NoName,
+}
+
 pub struct Section {
     id: String,
-    name: String,
+    name: NameField,
 }
 
 impl Section {
-    pub fn new(index: u32, name: String) -> Self {
+    pub fn new(index: u32, sh_name: u32, bytes: &[u8]) -> Self {
+        let name = if sh_name == 0 {
+            NameField::NoName
+        } else {
+            NameField::Value(String::from_utf8_lossy(bytes).into_owned())
+        };
+
         Self {
             id: format!("section:{index}"),
             name,
@@ -15,7 +26,7 @@ impl Section {
         &self.id
     }
 
-    pub fn name(&self) -> &str {
+    pub fn name(&self) -> &NameField {
         &self.name
     }
 }

@@ -24,34 +24,20 @@ fn records_the_evidence_map() {
     let document = fs::read_to_string(dir.join("evidence.json")).expect("evidence.json");
     let value: serde_json::Value =
         serde_json::from_str(&document).expect("evidence.json is valid JSON");
-    let sections = value["sections"].as_array().expect("sections is a list");
 
-    let expected = [
-        ("section:0", ""),
-        ("section:1", ".text"),
-        ("section:2", ".data"),
-        ("section:3", ".symtab"),
-        ("section:4", ".strtab"),
-        ("section:5", ".shstrtab"),
-    ];
+    let expected = serde_json::json!([
+        { "id": "section:0", "unavailable": { "name": { "reason": "no_name" } } },
+        { "id": "section:1", "name": ".text" },
+        { "id": "section:2", "name": ".data" },
+        { "id": "section:3", "name": ".symtab" },
+        { "id": "section:4", "name": ".strtab" },
+        { "id": "section:5", "name": ".shstrtab" },
+    ]);
 
     assert_eq!(
-        sections.len(),
-        expected.len(),
-        "every section header must have a record"
+        value["sections"], expected,
+        "every section header must have the expected record"
     );
-    for (section, (id, name)) in sections.iter().zip(expected) {
-        assert_eq!(
-            section["id"].as_str(),
-            Some(id),
-            "section id must match its header index"
-        );
-        assert_eq!(
-            section["name"].as_str(),
-            Some(name),
-            "section name must match the ELF name table"
-        );
-    }
 }
 
 #[test]

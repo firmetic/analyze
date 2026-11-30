@@ -1,6 +1,7 @@
 mod support;
 
 use firmetic_analyze::input::load;
+use firmetic_analyze::section::NameField;
 use support::Elf32;
 
 #[test]
@@ -29,20 +30,34 @@ fn lists_a_section_id_for_every_header() {
 #[test]
 fn reads_section_names() {
     let cases = [
-        ("minimum", vec![".text"], vec!["", ".text", ".shstrtab"]),
+        (
+            "minimum",
+            vec![".text"],
+            vec![None, Some(".text"), Some(".shstrtab")],
+        ),
         (
             "typical",
             vec![".text", ".data", ".symtab", ".strtab"],
-            vec!["", ".text", ".data", ".symtab", ".strtab", ".shstrtab"],
+            vec![
+                None,
+                Some(".text"),
+                Some(".data"),
+                Some(".symtab"),
+                Some(".strtab"),
+                Some(".shstrtab"),
+            ],
         ),
     ];
 
     for (label, names, expected) in cases {
         let evidence = load(&Elf32::with_named_sections(&names).into_bytes()).expect(label);
-        let actual: Vec<&str> = evidence
+        let actual: Vec<Option<&str>> = evidence
             .sections()
             .iter()
-            .map(|section| section.name())
+            .map(|section| match section.name() {
+                NameField::Value(name) => Some(name.as_str()),
+                NameField::NoName => None,
+            })
             .collect();
 
         assert_eq!(actual, expected, "{label}");

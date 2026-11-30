@@ -1,6 +1,7 @@
 use serde::Serialize;
 
 use crate::evidence::Evidence;
+use crate::section::NameField;
 
 #[derive(Serialize)]
 struct Document<'a> {
@@ -18,16 +19,40 @@ impl<'a> Document<'a> {
 #[derive(Serialize)]
 struct SectionView<'a> {
     id: &'a str,
-    name: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unavailable: Option<UnavailableView>,
 }
 
 impl<'a> SectionView<'a> {
     fn new(section: &'a crate::section::Section) -> Self {
+        let (name, unavailable) = match section.name() {
+            NameField::Value(name) => (Some(name.as_str()), None),
+            NameField::NoName => (
+                None,
+                Some(UnavailableView {
+                    name: ReasonView { reason: "no_name" },
+                }),
+            ),
+        };
+
         Self {
             id: section.id(),
-            name: section.name(),
+            name,
+            unavailable,
         }
     }
+}
+
+#[derive(Serialize)]
+struct UnavailableView {
+    name: ReasonView,
+}
+
+#[derive(Serialize)]
+struct ReasonView {
+    reason: &'static str,
 }
 
 pub fn render(evidence: &Evidence) -> String {
